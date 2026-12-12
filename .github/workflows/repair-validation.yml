@@ -1,0 +1,20 @@
+name: Scraper repair validation
+on:
+  push:
+    branches: ['codex/scraper-recovery']
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - run: pip install requests beautifulsoup4 pandas lxml
+      - run: python -m unittest test_enhancement_integrity -v
+      - name: Process actual stored profiles
+        run: python enhance_fighter_profiles.py

@@ -240,9 +240,12 @@ def enhance_fighter_profiles_with_missing_fields():
         'Fight_of_Night_Awards', 'Performance_of_Night_Awards'
     ]
     
+    text_columns = {'Nickname', 'Stance', 'Country', 'Birth_Date', 'Team',
+                    'UFC_Debut_Date', 'Title_Fight_Record', 'Main_Event_Record'}
     for col in new_columns:
-        if col not in profiles_df.columns:
-            profiles_df[col] = ''
+        values = profiles_df[col] if col in profiles_df else pd.Series(pd.NA, index=profiles_df.index)
+        profiles_df[col] = (values.astype('string') if col in text_columns
+                            else pd.to_numeric(values, errors='coerce').astype('Float64'))
     
     # Update profiles with extracted data
     updated_count = 0

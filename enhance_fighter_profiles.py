@@ -106,87 +106,28 @@ def enhance_fighter_profiles():
         print(f"Error loading living documents: {e}")
         return
     
-    # Extract win methods and target breakdowns
-    win_methods = extract_win_methods_from_living_docs()
-    target_breakdowns = calculate_target_breakdowns()
-    
-    # Add new columns to profiles
-    new_columns = [
-        'Division_Title', 'Division_Record', 'Sig_Str_Landed_Per_Min', 'Sig_Str_Absorbed_Per_Min',
-        'Takedown_Avg_Per_15_Min', 'Submission_Avg_Per_15_Min', 'Sig_Str_Defense', 'Takedown_Defense',
-        'Knockdown_Avg', 'Average_Fight_Time', 'Win_by_KO_TKO', 'Win_by_DEC', 'Win_by_SUB',
-        'Sig_Str_Head_Pct', 'Sig_Str_Body_Pct', 'Sig_Str_Leg_Pct', 'Fight_Win_Streak',
-        'Title_Defenses', 'Former_Champion', 'Octagon_Debut', 'Fighting_Style'
+    # Missing measurements remain missing: duration and opponent attempts are
+    # required to compute rates and defensive percentages respectively.
+    numeric_columns = [
+        'Sig_Str_Landed_Per_Min', 'Sig_Str_Absorbed_Per_Min',
+        'Takedown_Avg_Per_15_Min', 'Submission_Avg_Per_15_Min',
+        'Sig_Str_Defense', 'Takedown_Defense', 'Knockdown_Avg',
+        'Average_Fight_Time', 'Win_by_KO_TKO', 'Win_by_DEC', 'Win_by_SUB',
+        'Sig_Str_Head_Pct', 'Sig_Str_Body_Pct', 'Sig_Str_Leg_Pct',
+        'Fight_Win_Streak', 'Title_Defenses',
     ]
-    
-    for col in new_columns:
-        if col not in profiles_df.columns:
-            profiles_df[col] = ''
-    
-    # Process each fighter
-    for idx, row in profiles_df.iterrows():
-        fighter_name = row['Name']
-        
-        # Calculate rate statistics
-        total_sig_strikes = row.get('Sig. Strike', 0) or 0
-        total_takedowns = row.get('Takedownr', 0) or 0
-        total_submissions = row.get('Submissio', 0) or 0
-        total_knockdowns = row.get('Knockdow', 0) or 0
-        
-        # Estimate total fight time (average 3 rounds = 15 minutes per fight)
-        total_fights = row.get('Fight', 0) or 0
-        if total_fights > 0:
-            estimated_fight_time = total_fights * 15  # 15 minutes per fight average
-        else:
-            estimated_fight_time = 1  # Avoid division by zero
-        
-        # Calculate rates
-        sig_str_per_min, sig_str_per_15min = calculate_rate_stats(total_sig_strikes, estimated_fight_time)
-        takedown_per_min, takedown_per_15min = calculate_rate_stats(total_takedowns, estimated_fight_time)
-        submission_per_min, submission_per_15min = calculate_rate_stats(total_submissions, estimated_fight_time)
-        knockdown_per_min, knockdown_per_15min = calculate_rate_stats(total_knockdowns, estimated_fight_time)
-        
-        # Update profiles with calculated rates
-        profiles_df.at[idx, 'Sig_Str_Landed_Per_Min'] = sig_str_per_min
-        profiles_df.at[idx, 'Takedown_Avg_Per_15_Min'] = takedown_per_15min
-        profiles_df.at[idx, 'Submission_Avg_Per_15_Min'] = submission_per_15min
-        profiles_df.at[idx, 'Knockdown_Avg'] = knockdown_per_15min
-        profiles_df.at[idx, 'Average_Fight_Time'] = round(estimated_fight_time / total_fights if total_fights > 0 else 0, 1)
-        
-        # Add win methods
-        if fighter_name in win_methods:
-            methods = win_methods[fighter_name]
-            profiles_df.at[idx, 'Win_by_KO_TKO'] = methods['KO/TKO']
-            profiles_df.at[idx, 'Win_by_DEC'] = methods['DEC']
-            profiles_df.at[idx, 'Win_by_SUB'] = methods['SUB']
-        
-        # Add target breakdowns
-        if fighter_name in target_breakdowns:
-            breakdown = target_breakdowns[fighter_name]
-            profiles_df.at[idx, 'Sig_Str_Head_Pct'] = breakdown['head_pct']
-            profiles_df.at[idx, 'Sig_Str_Body_Pct'] = breakdown['body_pct']
-            profiles_df.at[idx, 'Sig_Str_Leg_Pct'] = breakdown['leg_pct']
-        
-        # Calculate defensive percentages (simplified - would need absorbed data)
-        sig_str_accuracy = row.get('Striking ac', 0) or 0
-        takedown_accuracy = row.get('Takedown Accuracy', 0) or 0
-        
-        profiles_df.at[idx, 'Sig_Str_Defense'] = round(100 - sig_str_accuracy, 1) if sig_str_accuracy > 0 else 0
-        profiles_df.at[idx, 'Takedown_Defense'] = round(100 - takedown_accuracy, 1) if takedown_accuracy > 0 else 0
-        
-        # Set division title based on division
-        division = row.get('Division Tr', '')
-        if division:
-            profiles_df.at[idx, 'Division_Title'] = f"{division} Division"
-        
-        # Set default values for missing fields
-        profiles_df.at[idx, 'Division_Record'] = f"{row.get('Win', 0) or 0}-{row.get('Defeat', 0) or 0}"
-        profiles_df.at[idx, 'Fight_Win_Streak'] = 0  # Would need fight history analysis
-        profiles_df.at[idx, 'Title_Defenses'] = 0
-        profiles_df.at[idx, 'Former_Champion'] = 'No'
-        profiles_df.at[idx, 'Octagon_Debut'] = ''  # Would need debut date
-        profiles_df.at[idx, 'Fighting_Style'] = 'Mixed Martial Arts'
-    
+    for col in numeric_columns:
+        profiles_df[col] = pd.to_numeric(
+            profiles_df[col] if col in profiles_df else pd.Series(index=profiles_df.index, dtype='float64'),
+            errors='coerce',
+        ).astype('Float64')
+    if 'Division_Title' not in profiles_df:
+        profiles_df['Division_Title'] = pd.Series(pd.NA, index=profiles_df.index, dtype='string')
+    if 'Division Tr' in profiles_df:
+        division = profiles_df['Division Tr'].astype('string')
+        valid = division.notna() & division.str.strip().ne('')
+        profiles_df.loc[valid, 'Division_Title'] = division[valid] + ' Division'
+
     # Save enhanced profiles
     profiles_df.to_csv('data/enhanced_fighter_profiles.csv', index=False)
     print(f"Enhanced {len(profiles_df)} fighter profiles saved to data/enhanced_fighter_profiles.csv")
